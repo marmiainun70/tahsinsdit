@@ -1659,12 +1659,11 @@ const RecapReport = () => {
           </Card>
 
           {isSemesterPeriod && (
-            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between" role="tablist" aria-label="Tampilan rekap">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between" role="group" aria-label="Tampilan rekap">
               <div className="inline-flex w-full gap-1 rounded-md border border-border bg-muted p-1 sm:w-auto">
                 <Button
                   type="button"
-                  role="tab"
-                  aria-selected={recapView === "semester"}
+                  aria-pressed={recapView === "semester"}
                   variant={recapView === "semester" ? "default" : "ghost"}
                   className="h-9 flex-1 gap-2 px-3 text-xs sm:flex-none"
                   onClick={() => setRecapView("semester")}
@@ -1674,8 +1673,7 @@ const RecapReport = () => {
                 </Button>
                 <Button
                   type="button"
-                  role="tab"
-                  aria-selected={recapView === "monthly"}
+                  aria-pressed={recapView === "monthly"}
                   variant={recapView === "monthly" ? "default" : "ghost"}
                   className="h-9 flex-1 gap-2 px-3 text-xs sm:flex-none"
                   onClick={() => setRecapView("monthly")}
@@ -1973,7 +1971,7 @@ const RecapReport = () => {
             </div>
           )}
 
-          {stats.empty > 0 && (
+          {!showSemesterView && stats.empty > 0 && (
             <div className="flex flex-row items-center justify-between gap-3 rounded-lg border border-emerald-200 bg-emerald-50/80 p-3 text-emerald-900 dark:border-emerald-900/60 dark:bg-emerald-950/20 dark:text-emerald-200">
               <div className="flex items-start gap-2">
                 <AlertCircle className="w-4 h-4 mt-0.5 flex-shrink-0" />
