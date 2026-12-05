@@ -102,6 +102,9 @@ export const averageSemesterValues = (values: (number | null | undefined)[]) => 
     : null;
 };
 
+export const roundSemesterAverage = (score: number | null | undefined) =>
+  typeof score === "number" && Number.isFinite(score) ? Math.round(score) : null;
+
 export const buildSemesterScoreMap = (
   reports: MonthlyReport[],
   studentIds: string[],
@@ -141,7 +144,7 @@ export const buildSemesterScoreMap = (
 
     summaries.set(studentId, {
       monthlyScores,
-      semesterAverage: averageSemesterValues(monthlyScores),
+      semesterAverage: roundSemesterAverage(averageSemesterValues(monthlyScores)),
       isEndMonthProjected,
     });
   });

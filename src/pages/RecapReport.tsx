@@ -2,6 +2,7 @@ import { isStudentInPeriod } from "@/utils/studentPeriodMembership";
 import { useState, useMemo, useCallback, useEffect, useRef, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { downloadPdf } from "@/utils/pdfDownload";
 import { exportMonthlyRecapToDocx } from "@/utils/generateDocxReport";
+import { generateSemesterRecapExcel } from "@/utils/multiMonthExportUtils";
 import { useQueryClient } from "@tanstack/react-query";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
@@ -47,6 +48,7 @@ import {
   buildSemesterScoreMap,
   getSemesterMonths,
   getSemesterPredikat,
+  roundSemesterAverage,
   type RecapAttendanceStatus,
   type RecapJoinedGroup,
   type RecapJoinedRow,
@@ -250,7 +252,7 @@ const RecapReport = () => {
   const { user, profile } = useAuth();
   const isMobile = useIsMobile();
   const isMobileAdmin = isMobile && profile?.role === "admin";
-  const { data: students = [], isLoading: ls } = useStudents();
+  const { data: students = [], isLoading: ls } = useStudents("all");
   const { data: reports = [], isLoading: lr } = useAllMonthlyReports();
   const { data: settings } = useInstitutionSettings();
   const profileMap = useProfileMap();
@@ -466,7 +468,7 @@ const RecapReport = () => {
   ]);
 
   const semesterOverallAverage = useMemo(
-    () => averageSemesterValues(semesterGroups.flatMap(group => group.rows.map(row => row.score.semesterAverage))),
+    () => roundSemesterAverage(averageSemesterValues(semesterGroups.flatMap(group => group.rows.map(row => row.score.semesterAverage)))),
     [semesterGroups],
   );
 
@@ -739,6 +741,20 @@ const RecapReport = () => {
     } catch (err) {
       console.error(err);
       toast({ title: "Gagal mengunduh dokumen", variant: "destructive" });
+    }
+  };
+
+  const handleExportSemesterExcel = () => {
+    if (semesterGroups.length === 0) {
+      toast({ title: "Tidak ada data semester untuk diekspor.", variant: "destructive" });
+      return;
+    }
+
+    try {
+      generateSemesterRecapExcel(semesterGroups, semesterMonths, selectedYear);
+      toast({ title: "Berhasil", description: "Rekap nilai semester Excel berhasil diunduh." });
+    } catch {
+      toast({ title: "Gagal mengunduh rekap nilai semester Excel.", variant: "destructive" });
     }
   };
 
@@ -1991,14 +2007,26 @@ const RecapReport = () => {
 
           {showSemesterView ? (
             <Card className="overflow-hidden border-border shadow-sm">
-              <CardHeader className="border-b border-border bg-card py-3">
-                <CardTitle className="flex items-center gap-2 text-sm">
-                  <Award className="h-4 w-4 text-primary" />
-                  Rekap Nilai Semester {selectedMonth === 6 ? "1" : "2"} · {selectedYear}
-                </CardTitle>
-                <p className="text-xs text-muted-foreground">
-                  Nilai asli {MONTH_NAMES[selectedMonth - 1]} dipakai bila tersedia. Jika belum, nilainya dirata-ratakan dari bulan sebelumnya dan tetap masuk ke rata-rata semester.
-                </p>
+              <CardHeader className="flex flex-col gap-2 border-b border-border bg-card py-3 sm:flex-row sm:items-start sm:justify-between">
+                <div className="min-w-0">
+                  <CardTitle className="flex items-center gap-2 text-sm">
+                    <Award className="h-4 w-4 text-primary" />
+                    Rekap Nilai Semester {selectedMonth === 6 ? "1" : "2"} · {selectedYear}
+                  </CardTitle>
+                  <p className="text-xs text-muted-foreground">
+                    Nilai asli {MONTH_NAMES[selectedMonth - 1]} dipakai bila tersedia. Jika belum, nilainya dirata-ratakan dari bulan sebelumnya dan tetap masuk ke rata-rata semester.
+                  </p>
+                </div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="shrink-0 gap-2"
+                  disabled={semesterGroups.length === 0}
+                  onClick={handleExportSemesterExcel}
+                >
+                  <Download className="h-4 w-4" />
+                  Export Excel
+                </Button>
               </CardHeader>
               <CardContent className="p-0">
                 {semesterGroups.length === 0 ? (

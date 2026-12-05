@@ -10,8 +10,8 @@ describe("isStudentInPeriod", () => {
   it("siswa yang daftar 26 Oktober dihitung di Oktober", () => {
     expect(isStudentInPeriod(said, 10, 2026)).toBe(true);
   });
-  it("siswa yang punya laporan di bulan itu tetap dihitung", () => {
-    expect(isStudentInPeriod(said, 9, 2026, new Set(["s1"]))).toBe(true);
+  it("siswa yang sudah pindah tetap dihitung jika punya laporan pada bulan itu", () => {
+    expect(isStudentInPeriod({ ...said, status_siswa: "pindah" }, 9, 2026, new Set(["s1"]))).toBe(true);
   });
   it("siswa non-aktif tanpa laporan tidak dihitung", () => {
     expect(isStudentInPeriod({ ...said, status_siswa: "alumni" }, 11, 2026)).toBe(false);

@@ -4,6 +4,7 @@ import * as XLSX from 'xlsx';
 import type { AggregatedReport } from '@/hooks/useMultiMonthReports';
 import { MONTH_NAMES } from '@/hooks/useMultiMonthReports';
 import { removeBlockedNoteEmoticons } from '@/lib/noteValidation';
+import { getSemesterPredikat, type SemesterScoreSummary } from './recapMonthlyReportRows';
 
 export interface ExportSettings {
   nama_lembaga?: string;
@@ -19,6 +20,20 @@ export interface ExportGroup {
   kelas: number;
   rombel: string;
   reports: AggregatedReport[];
+}
+
+export interface SemesterExportRow {
+  nama: string;
+  kelas: number;
+  rombel: string;
+  program: string;
+  score: SemesterScoreSummary;
+}
+
+export interface SemesterExportGroup {
+  kelas: number;
+  rombel: string;
+  rows: SemesterExportRow[];
 }
 
 const loadImageAsBase64 = (url: string): Promise<string | null> =>
@@ -72,11 +87,13 @@ export const generateMultiMonthPDF = async (
       : `${monthLabels[0]} - ${monthLabels[monthLabels.length - 1]} ${selectedYear}`;
 
   const drawHeader = () => {
-    let y = M;
+    const y = M;
     if (logoB64) {
       try {
         doc.addImage(logoB64, 'PNG', M, y, 16, 16);
-      } catch {}
+      } catch {
+        // The export remains usable if an optional logo cannot be rendered.
+      }
     }
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(13);
@@ -203,8 +220,9 @@ export const generateMultiMonthPDF = async (
           else if (v === 'BELUM DIISI') {
             data.cell.styles.textColor = [220, 38, 38];
             if (data.row.cells) {
-              Object.values(data.row.cells).forEach((c: any) => {
-                c.styles.fillColor = [255, 235, 238];
+              const cells = data.row.cells as Record<string, { styles: { fillColor?: number[] } }>;
+              Object.values(cells).forEach(cell => {
+                cell.styles.fillColor = [255, 235, 238];
               });
             }
           }
@@ -212,7 +230,8 @@ export const generateMultiMonthPDF = async (
       },
       margin: { left: M, right: M, bottom: 24 },
     });
-    cursorY = (doc as any).lastAutoTable.finalY + 4;
+    const tableDocument = doc as jsPDF & { lastAutoTable?: { finalY: number } };
+    cursorY = (tableDocument.lastAutoTable?.finalY ?? cursorY) + 4;
   });
 
   // Summary and Signatures
@@ -273,7 +292,9 @@ export const generateMultiMonthPDF = async (
     if (ttd) {
       try {
         doc.addImage(ttd, 'PNG', xCenter - 16, sigY + 2, 32, 14);
-      } catch {}
+      } catch {
+        // A missing signature image does not prevent the report from being exported.
+      }
     }
     doc.setLineWidth(0.2);
     doc.setDrawColor(120);
@@ -326,7 +347,7 @@ export const generateMultiMonthExcel = (
       : `${monthLabels[0]} - ${monthLabels[monthLabels.length - 1]} ${selectedYear}`;
 
   // Main sheet
-  const aoa: any[][] = [];
+  const aoa: (string | number)[][] = [];
   aoa.push([(settings.nama_lembaga || 'Lembaga').toUpperCase()]);
   if (settings.alamat) aoa.push([settings.alamat]);
   aoa.push(['REKAP LAPORAN BULANAN TAHSIN & TAHFIZH']);
@@ -457,7 +478,7 @@ export const generateMultiMonthExcel = (
       ? Math.round(groups.reduce((sum, g) => sum + g.reports.reduce((s, r) => s + r.averageAttendance, 0), 0) / totalStudents)
       : 0;
 
-  const summaryAoa: any[][] = [
+  const summaryAoa: (string | number)[][] = [
     ['RINGKASAN LAPORAN MULTI-BULAN'],
     [],
     ['Periode', periodeStr],
@@ -492,7 +513,7 @@ export const generateMultiMonthExcel = (
   XLSX.utils.book_append_sheet(wb, summaryWs, 'Ringkasan');
 
   // Signatures sheet
-  const sigAoa: any[][] = [
+  const sigAoa: (string | number)[][] = [
     ['TANDA TANGAN RESMI'],
     [],
     ['Koordinator Tahfizh', '', '', 'Kepala Sekolah'],
@@ -510,4 +531,78 @@ export const generateMultiMonthExcel = (
     : `${MONTH_NAMES[selectedMonths[0] - 1]}-${MONTH_NAMES[selectedMonths[selectedMonths.length - 1] - 1]}`;
 
   XLSX.writeFile(wb, `Rekap_Laporan_${periodeFileName}_${selectedYear}.xlsx`);
+};
+
+export const buildSemesterRecapWorkbook = (
+  groups: SemesterExportGroup[],
+  selectedMonths: number[],
+  selectedYear: number,
+) => {
+  const workbook = XLSX.utils.book_new();
+  const monthLabels = selectedMonths.map(month => MONTH_NAMES[month - 1]);
+  const semesterNumber = selectedMonths[selectedMonths.length - 1] === 6 ? 1 : 2;
+
+  groups.forEach(group => {
+    const headers = [
+      'No.',
+      'Nama Siswa',
+      'Rombel',
+      'Program',
+      ...monthLabels,
+      'Rata-rata Semester',
+      'Predikat',
+      'Keterangan',
+    ];
+    const rows: (string | number)[][] = [
+      [`REKAP NILAI SEMESTER ${semesterNumber}`],
+      [`Tahun: ${selectedYear}`],
+      ['Nilai bulan akhir yang diproyeksikan ditandai pada kolom Keterangan.'],
+      [],
+      headers,
+    ];
+
+    group.rows.forEach((row, index) => {
+      const endMonthIndex = row.score.monthlyScores.length - 1;
+      const endMonthScore = row.score.monthlyScores[endMonthIndex] ?? null;
+      const note = row.score.isEndMonthProjected && endMonthScore !== null
+        ? `${monthLabels[monthLabels.length - 1]} diproyeksikan dari rata-rata bulan sebelumnya`
+        : '';
+
+      rows.push([
+        index + 1,
+        row.nama,
+        `${row.kelas}${row.rombel}`,
+        row.program,
+        ...row.score.monthlyScores.map(score => score ?? ''),
+        row.score.semesterAverage ?? '',
+        getSemesterPredikat(row.score.semesterAverage),
+        note,
+      ]);
+    });
+
+    const worksheet = XLSX.utils.aoa_to_sheet(rows);
+    worksheet['!cols'] = [
+      { wch: 6 },
+      { wch: 28 },
+      { wch: 10 },
+      { wch: 16 },
+      ...monthLabels.map(() => ({ wch: 12 })),
+      { wch: 20 },
+      { wch: 20 },
+      { wch: 48 },
+    ];
+    XLSX.utils.book_append_sheet(workbook, worksheet, `${group.kelas}${group.rombel}`);
+  });
+
+  return workbook;
+};
+
+export const generateSemesterRecapExcel = (
+  groups: SemesterExportGroup[],
+  selectedMonths: number[],
+  selectedYear: number,
+) => {
+  const workbook = buildSemesterRecapWorkbook(groups, selectedMonths, selectedYear);
+  const semesterNumber = selectedMonths[selectedMonths.length - 1] === 6 ? 1 : 2;
+  XLSX.writeFile(workbook, `Rekap_Nilai_Semester_${semesterNumber}_${selectedYear}.xlsx`);
 };

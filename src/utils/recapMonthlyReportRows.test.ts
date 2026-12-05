@@ -8,6 +8,7 @@ import {
   buildRecapPeriodKey,
   formatProgressivePoint,
   getSemesterPredikat,
+  roundSemesterAverage,
 } from "@/utils/recapMonthlyReportRows";
 
 const report = (overrides: Partial<MonthlyReport> = {}): MonthlyReport => ({
@@ -263,7 +264,7 @@ describe("recapMonthlyReportRows", () => {
 
     expect(scores?.monthlyScores).toEqual([70, 80, null, null, null, 100]);
     expect(scores?.isEndMonthProjected).toBe(false);
-    expect(scores?.semesterAverage).toBe(250 / 3);
+    expect(scores?.semesterAverage).toBe(83);
   });
 
   it("averages multiple program scores within a month before averaging the semester", () => {
@@ -284,5 +285,11 @@ describe("recapMonthlyReportRows", () => {
     expect(getSemesterPredikat(69)).toBe("Perlu Bimbingan");
     expect(getSemesterPredikat(null)).toBe("Belum ada nilai");
     expect(averageSemesterValues([null, 80, 100])).toBe(90);
+  });
+
+  it("rounds the semester average to a whole number, with .5 rounding up", () => {
+    expect(roundSemesterAverage(8.5)).toBe(9);
+    expect(roundSemesterAverage(8.4)).toBe(8);
+    expect(roundSemesterAverage(null)).toBeNull();
   });
 });
