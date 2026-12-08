@@ -263,7 +263,8 @@ export const useMonthlyReports = (studentId?: string) => {
   const { user, profile } = useAuth();
 
   return useQuery({
-    queryKey: ["monthly_reports", studentId ?? "all", user?.id ?? "anon", profile?.role ?? "none"],
+    // Keep this unjoined query separate from useAllMonthlyReports' cached shape.
+    queryKey: ["monthly_reports", "single-or-unfiltered", studentId || "all-rows", user?.id ?? "anon", profile?.role ?? "none"],
     queryFn: async () => {
       const managedStudentIds = await fetchApprovedManagedStudentIds(user?.id, profile?.role);
       if (managedStudentIds && managedStudentIds.length === 0) return [];
@@ -313,21 +314,14 @@ export const useAllMonthlyReports = () => {
       const managedStudentIds = await fetchApprovedManagedStudentIds(user?.id, profile?.role);
       if (managedStudentIds && managedStudentIds.length === 0) return [];
 
-      const allReports: (MonthlyReport & {
-        students: {
-          nama: string;
-          kelas: number;
-          rombel: string;
-          level: string;
-        };
-      })[] = [];
+      const allReports: MonthlyReport[] = [];
       let from = 0;
 
       while (true) {
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         let query = (supabase as any)
           .from("monthly_reports")
-          .select("*, students(nama, kelas, rombel, level)")
+          .select("*")
           .order("year", { ascending: false })
           .order("month", { ascending: false })
           .order("id", { ascending: true })
@@ -341,14 +335,7 @@ export const useAllMonthlyReports = () => {
 
         if (error) throw error;
 
-        const batch = (data ?? []) as unknown as (MonthlyReport & {
-          students: {
-            nama: string;
-            kelas: number;
-            rombel: string;
-            level: string;
-          };
-        })[];
+        const batch = (data ?? []) as MonthlyReport[];
         allReports.push(...batch);
 
         if (batch.length < MONTHLY_REPORTS_PAGE_SIZE) break;
