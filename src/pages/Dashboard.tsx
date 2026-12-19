@@ -9,6 +9,8 @@ import RelatedSystemCard from "@/components/RelatedSystemCard";
 import { CurriculumPanel } from "@/components/CurriculumPanel";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import type { Database } from "@/integrations/supabase/types";
+import { useQuery } from "@tanstack/react-query";
+import { supabase } from "@/integrations/supabase/client";
 type ReadingLevel = Database["public"]["Enums"]["reading_level"];
 import { useAuth } from "@/contexts/AuthContext";
 import { isTeacherRole } from "@/lib/roleLabels";
@@ -52,6 +54,27 @@ const Dashboard = () => {
   const [trendMetric, setTrendMetric] = useState<"Semua" | "Kelulusan" | "Nilai" | "Halaman" | "Program">("Semua");
 
   const { data: allReports = [] } = useAllMonthlyReports();
+    // Ambil pengaturan hari efektif dari tabel monthly_report_period_settings
+  const { data: allPeriodSettings = [] } = useQuery({
+    queryKey: ["all-monthly-report-period-settings"],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("monthly_report_period_settings")
+        .select("month, year, effective_days");
+      if (error) return [];
+      return data || [];
+    },
+    staleTime: 5 * 60 * 1000,
+  });
+
+  // Buat peta pencarian cepat berdasarkan tahun-bulan
+  const effectiveDaysMap = useMemo(() => {
+    const map = new Map<string, number>();
+    allPeriodSettings.forEach((p: { month: number; year: number; effective_days: number }) => {
+      map.set(`${p.year}-${p.month}`, p.effective_days);
+    });
+    return map;
+  }, [allPeriodSettings]);
   const isLoading = loadingStudents || (isTeacher && loadingAssignments);
 
   const myStudentIds = new Set(assignments.map((a) => a.student_id));
@@ -179,7 +202,12 @@ const Dashboard = () => {
       }
 
       return {
-        name: `${MONTH_NAMES[m.month - 1].substring(0,3)} ${m.year}`,
+      // Ambil hari efektif untuk bulan dan tahun terkait
+      const effDays = effectiveDaysMap.get(`${m.year}-${m.month}`);
+      const effDaysLabel = effDays && effDays > 0 ? ` (${effDays} HE)` : "";
+
+      return {
+        name: `${MONTH_NAMES[m.month - 1].substring(0,3)} ${m.year}${effDaysLabel}`,
         "Kelulusan Target (%)": achievementRate,
         "Rata-rata Nilai": avgNilai,
         "Total Halaman": sumHalaman,
@@ -195,7 +223,7 @@ const Dashboard = () => {
       };
     });
     return data;
-  }, [allReports, studentIds, students]);
+  }, [allReports, studentIds, students, effectiveDaysMap]);
 
   // --- VISUAL DEBUGGER UNTUK USER ---
   const missingStudents = useMemo(() => {
