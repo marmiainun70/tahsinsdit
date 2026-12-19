@@ -201,7 +201,6 @@ const Dashboard = () => {
         });
       }
 
-      return {
       // Ambil hari efektif untuk bulan dan tahun terkait
       const effDays = effectiveDaysMap.get(`${m.year}-${m.month}`);
       const effDaysLabel = effDays && effDays > 0 ? ` (${effDays} HE)` : "";
